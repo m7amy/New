@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CLIK LIVE PRO</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background: #000; color: #fff; font-family: system-ui; overflow: hidden; position: fixed; width: 100%; height: 100%; }
+        video { object-fit: cover; width: 100%; height: 100%; position: fixed; z-index: 1; }
+        .ui-layer { position: relative; z-index: 10; height: 100vh; display: flex; flex-direction: column; background: linear-gradient(0deg, rgba(0,0,0,0.5) 0%, transparent 50%); }
+        .heart { position: absolute; bottom: 100px; right: 20px; font-size: 2rem; pointer-events: none; animation: fly 1.5s ease-out forwards; z-index: 100; }
+        @keyframes fly { 0% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(-500px) translateX(-50px) scale(2) rotate(20deg); opacity: 0; } }
+        .glass { background: rgba(0,0,0,0.4); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.1); }
+    </style>
+</head>
+<body onclick="spawnHeart(event)">
+
+    <video id="cam" autoplay playsinline muted></video>
+
+    <div class="ui-layer p-4 flex flex-col justify-between">
+        <div class="flex justify-between items-start">
+            <div class="glass rounded-full p-1 pl-4 flex items-center gap-2">
+                <div class="w-10 h-10 rounded-full bg-yellow-500 flex items-center justify-center font-bold text-black border-2 border-white">C</div>
+                <div>
+                    <p class="text-[10px] opacity-80">أرباحك الآن</p>
+                    <p id="profit" class="text-green-400 font-bold">$0.00</p>
+                </div>
+            </div>
+            <div class="flex flex-col items-end gap-2">
+                <div class="bg-red-600 px-3 py-1 rounded text-xs font-bold animate-pulse">مباشر</div>
+                <div class="glass px-2 py-0.5 rounded text-[10px]">👁️ 4.2K</div>
+            </div>
+        </div>
+
+        <div class="space-y-4">
+            <div id="chat" class="h-32 overflow-y-auto text-sm space-y-1 pr-2">
+                <div class="text-cyan-300">نظام: تم بدء تشغيل المحرك المربح..</div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <input type="text" placeholder="أرسل مشاعرك..." class="flex-1 glass rounded-full py-3 px-6 text-sm outline-none">
+                <button onclick="sendGift('🎁', 5)" class="w-12 h-12 glass rounded-full flex items-center justify-center text-xl">🎁</button>
+                <button onclick="sendGift('🦁', 500)" class="w-12 h-12 bg-gradient-to-t from-orange-600 to-yellow-400 rounded-full flex items-center justify-center text-2xl shadow-xl">🦁</button>
+            </div>
+
+            <button id="btn" onclick="startLive()" class="w-full py-4 bg-white text-black font-black rounded-2xl shadow-2xl transition-all active:scale-95">
+                تفعيل الكاميرا والبدء
+            </button>
+        </div>
+    </div>
+
+    <audio id="sound-gift" src="https://assets.mixkit.co/active_storage/sfx/2000/2000-preview.mp3"></audio>
+    <audio id="sound-lion" src="https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3"></audio>
+
+    <script>
+        let money = 0;
+
+        function startLive() {
+            navigator.mediaDevices.getUserMedia({video: {facingMode: "user"}, audio:true})
+            .then(s => {
+                document.getElementById('cam').srcObject = s;
+                document.getElementById('btn').style.display = 'none';
+                setInterval(addFakeComment, 3000);
+            }).catch(e => alert("افتح الكاميرا"));
+        }
+
+        function spawnHeart(e) {
+            const h = document.createElement('div');
+            h.className = 'heart';
+            h.innerHTML = ['❤️','💖','✨','🔥'][Math.floor(Math.random()*4)];
+            h.style.left = e.clientX ? (e.clientX - 20) + 'px' : '80%';
+            document.body.appendChild(h);
+            setTimeout(() => h.remove(), 1500);
+        }
+
+        function sendGift(type, val) {
+            money += val;
+            document.getElementById('profit').innerText = `$${money.toFixed(2)}`;
+            
+            // تشغيل الأصوات
+            if(type === '🦁') {
+                document.getElementById('sound-lion').play();
+                alert("🦁 زئير الأسد! +$500");
+            } else {
+                document.getElementById('sound-gift').play();
+            }
+            
+            for(let i=0; i<10; i++) setTimeout(spawnHeart, i*100);
+        }
+
+        function addFakeComment() {
+            const names = ["حمزة", "ريما", "عبود", "نورة"];
+            const txt = ["كفوووو!", "أطلق بث", "💎💎💎", "استمرررر"];
+            const div = document.createElement('div');
+            div.innerHTML = `<span class="opacity-60 text-[10px]">${names[Math.floor(Math.random()*4)]}:</span> ${txt[Math.floor(Math.random()*4)]}`;
+            const chat = document.getElementById('chat');
+            chat.appendChild(div);
+            chat.scrollTop = chat.scrollHeight;
+        }
+    </script>
+</body>
+</html>
+
