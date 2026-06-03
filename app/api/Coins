@@ -1,0 +1,29 @@
+import { NextResponse } from 'next/server';
+
+export async function POST(request) {
+  const { coins, userId } = await request.json();
+  const amountSAR = coins / 100; // 100 كوين = 1 ريال
+
+  const res = await fetch('https://api.tap.company/v2/charges', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${process.env.TAP_SECRET_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      amount: amountSAR,
+      currency: 'SAR',
+      threeDSecure: true,
+      description: `${coins} Clik Coins`,
+      metadata: { userId, coins },
+      reference: { transaction: `clik-${Date.now()}` },
+      customer: { first_name: userId, email: 'user@klikklok.com' },
+      source: { id: 'src_all' }, // مدى + STC Pay + Apple Pay
+      redirect: { url: 'https://v0-react-video-player-two.vercel.app/payment/success' },
+      post: { url: 'https://v0-react-video-player-two.vercel.app/api/tap-webhook' }
+    })
+  });
+
+  const data = await res.json();
+  return NextResponse.json({ payment_url: data.transaction.url });
+}

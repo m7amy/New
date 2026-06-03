@@ -1,0 +1,960 @@
+import { useState } from "react";
+
+const RPC = "--rpc-url https://eth.llamarpc.com";
+const WETH = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2";
+const VITALIK = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045";
+const TX = "0x5c504ed432cb51138bcf09aa5e8a410dd4a1e204ef84bfed1be16dfba1b22060";
+
+const categories = [
+  {
+    id: "tx",
+    icon: "📤",
+    name: "المعاملات",
+    color: "#ef4444",
+    commands: [
+      {
+        cmd: "cast send",
+        short: "s",
+        desc: "وقّع وأرسل معاملة إلى الشبكة",
+        usage: `cast send <TO> "<FUNC(ARGS)>" [VALUES] [OPTIONS]`,
+        examples: [
+          {
+            label: "إرسال ETH",
+            code: `cast send ${VITALIK} --value 0.01ether --private-key $PK ${RPC}`,
+          },
+          {
+            label: "استدعاء دالة transfer على ERC20",
+            code: `cast send ${WETH} "transfer(address,uint256)" ${VITALIK} 1000000000000000000 --private-key $PK ${RPC}`,
+          },
+          {
+            label: "إرسال مع تحديد gas",
+            code: `cast send ${WETH} "approve(address,uint256)" ${VITALIK} 1ether --gas-limit 100000 --private-key $PK ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast call",
+        short: "c",
+        desc: "استدعِ دالة قراءة بدون إرسال معاملة (مجاني)",
+        usage: `cast call <TO> "<FUNC(ARGS)>" [ARGS] [OPTIONS]`,
+        examples: [
+          {
+            label: "قراءة رصيد WETH لـ Vitalik",
+            code: `cast call ${WETH} "balanceOf(address)(uint256)" ${VITALIK} ${RPC}`,
+          },
+          {
+            label: "قراءة اسم رمز ERC20",
+            code: `cast call ${WETH} "name()(string)" ${RPC}`,
+          },
+          {
+            label: "قراءة allowance",
+            code: `cast call ${WETH} "allowance(address,address)(uint256)" ${VITALIK} 0xabc...123 ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast tx",
+        short: "t",
+        desc: "احصل على تفاصيل معاملة بالـ hash",
+        usage: `cast tx <TX_HASH> [OPTIONS]`,
+        examples: [
+          {
+            label: "عرض تفاصيل معاملة",
+            code: `cast tx ${TX} ${RPC}`,
+          },
+          {
+            label: "استخراج حقل واحد فقط (مثل gas used)",
+            code: `cast tx ${TX} gasPrice ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast receipt",
+        short: "re",
+        desc: "احصل على إيصال معاملة (status, logs, gasUsed...)",
+        usage: `cast receipt <TX_HASH> [FIELD] [OPTIONS]`,
+        examples: [
+          {
+            label: "إيصال كامل",
+            code: `cast receipt ${TX} ${RPC}`,
+          },
+          {
+            label: "استخراج status فقط",
+            code: `cast receipt ${TX} status ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast estimate",
+        short: "e",
+        desc: "قدّر تكلفة الغاز قبل الإرسال",
+        usage: `cast estimate <TO> "<FUNC(ARGS)>" [ARGS] [OPTIONS]`,
+        examples: [
+          {
+            label: "تقدير غاز transfer",
+            code: `cast estimate ${WETH} "transfer(address,uint256)" ${VITALIK} 1ether ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast mktx",
+        short: "m",
+        desc: "أنشئ ووقّع معاملة بدون إرسال (للمراجعة)",
+        usage: `cast mktx <TO> "<FUNC>" [ARGS] [OPTIONS]`,
+        examples: [
+          {
+            label: "بناء معاملة وعرضها خام",
+            code: `cast mktx ${VITALIK} --value 1ether --private-key $PK ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast publish",
+        short: "p",
+        desc: "أرسل معاملة خام موقّعة مسبقاً",
+        usage: `cast publish <RAW_TX> [OPTIONS]`,
+        examples: [
+          {
+            label: "نشر معاملة خام",
+            code: `cast publish 0x02f8... ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast run",
+        short: "r",
+        desc: "شغّل معاملة محفوظة محلياً وتتبّع تنفيذها",
+        usage: `cast run <TX_HASH> [OPTIONS]`,
+        examples: [
+          {
+            label: "تشغيل مع تتبع كامل",
+            code: `cast run ${TX} -vvvv ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast access-list",
+        short: "ac",
+        desc: "أنشئ EIP-2930 access list لمعاملة",
+        usage: `cast access-list <TO> "<FUNC>" [ARGS] [OPTIONS]`,
+        examples: [
+          {
+            label: "توليد access list",
+            code: `cast access-list ${WETH} "transfer(address,uint256)" ${VITALIK} 1ether ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast logs",
+        short: "l",
+        desc: "احصل على logs بحسب التوقيع أو topic",
+        usage: `cast logs "<EVENT_SIG>" [TOPICS] [OPTIONS]`,
+        examples: [
+          {
+            label: "أحداث Transfer لـ WETH",
+            code: `cast logs "Transfer(address,address,uint256)" --address ${WETH} ${RPC}`,
+          },
+          {
+            label: "logs من block معين",
+            code: `cast logs "Transfer(address,address,uint256)" --from-block 20000000 --to-block 20000100 ${RPC}`,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "account",
+    icon: "👤",
+    name: "الحسابات",
+    color: "#3b82f6",
+    commands: [
+      {
+        cmd: "cast balance",
+        short: "b",
+        desc: "احصل على رصيد حساب بالـ wei",
+        usage: `cast balance <ADDRESS> [OPTIONS]`,
+        examples: [
+          {
+            label: "رصيد Vitalik بالـ wei",
+            code: `cast balance ${VITALIK} ${RPC}`,
+          },
+          {
+            label: "الرصيد بالـ ether",
+            code: `cast balance ${VITALIK} --ether ${RPC}`,
+          },
+          {
+            label: "رصيد ERC20 token",
+            code: `cast balance ${VITALIK} --erc20 ${WETH} ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast nonce",
+        short: "n",
+        desc: "احصل على الـ nonce الحالي لحساب",
+        usage: `cast nonce <ADDRESS> [OPTIONS]`,
+        examples: [
+          {
+            label: "nonce لـ Vitalik",
+            code: `cast nonce ${VITALIK} ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast code",
+        short: "co",
+        desc: "احصل على bytecode العقد المنشور",
+        usage: `cast code <ADDRESS> [OPTIONS]`,
+        examples: [
+          {
+            label: "bytecode عقد WETH",
+            code: `cast code ${WETH} ${RPC}`,
+          },
+          {
+            label: "bytecode في block محدد",
+            code: `cast code ${WETH} --block 18000000 ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast storage",
+        short: "st",
+        desc: "احصل على قيمة خام لـ storage slot",
+        usage: `cast storage <ADDRESS> <SLOT> [OPTIONS]`,
+        examples: [
+          {
+            label: "قراءة slot رقم 0",
+            code: `cast storage ${WETH} 0 ${RPC}`,
+          },
+          {
+            label: "قراءة slot بصيغة hex",
+            code: `cast storage ${WETH} 0x0000000000000000000000000000000000000000000000000000000000000000 ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast index",
+        short: "in",
+        desc: "احسب storage slot لعنصر في mapping",
+        usage: `cast index <KEY_TYPE> <KEY> <SLOT>`,
+        examples: [
+          {
+            label: "slot لـ balances[Vitalik] في mapping عند slot 0",
+            code: `cast index address ${VITALIK} 0`,
+          },
+        ],
+      },
+      {
+        cmd: "cast proof",
+        short: "pr",
+        desc: "ولّد Merkle proof لـ storage slot",
+        usage: `cast proof <ADDRESS> <SLOT> [OPTIONS]`,
+        examples: [
+          {
+            label: "إثبات لـ slot 0 في WETH",
+            code: `cast proof ${WETH} 0 ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast implementation",
+        short: "impl",
+        desc: "اجلب عنوان implementation لعقد proxy (EIP-1967)",
+        usage: `cast implementation <ADDRESS> [OPTIONS]`,
+        examples: [
+          {
+            label: "implementation لعقد proxy",
+            code: `cast implementation 0xProxy...Address ${RPC}`,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "block",
+    icon: "🧱",
+    name: "البلوكات",
+    color: "#8b5cf6",
+    commands: [
+      {
+        cmd: "cast block",
+        short: "bl",
+        desc: "احصل على معلومات كاملة عن بلوك",
+        usage: `cast block [BLOCK] [OPTIONS]`,
+        examples: [
+          {
+            label: "آخر بلوك",
+            code: `cast block latest ${RPC}`,
+          },
+          {
+            label: "بلوك برقم محدد",
+            code: `cast block 20000000 ${RPC}`,
+          },
+          {
+            label: "حقل واحد فقط (hash)",
+            code: `cast block latest hash ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast block-number",
+        short: "bn",
+        desc: "احصل على رقم آخر بلوك",
+        usage: `cast block-number [OPTIONS]`,
+        examples: [
+          {
+            label: "رقم البلوك الحالي",
+            code: `cast block-number ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast age",
+        short: "a",
+        desc: "احصل على timestamp بلوك",
+        usage: `cast age [BLOCK] [OPTIONS]`,
+        examples: [
+          {
+            label: "وقت آخر بلوك",
+            code: `cast age latest ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast base-fee",
+        short: "ba",
+        desc: "احصل على basefee بلوك",
+        usage: `cast base-fee [BLOCK] [OPTIONS]`,
+        examples: [
+          {
+            label: "basefee البلوك الحالي",
+            code: `cast base-fee latest ${RPC}`,
+          },
+        ],
+      },
+      {
+        cmd: "cast find-block",
+        short: "f",
+        desc: "ابحث عن رقم البلوك الأقرب لـ timestamp",
+        usage: `cast find-block <TIMESTAMP> [OPTIONS]`,
+        examples: [
+          {
+            label: "البلوك عند بداية 2024",
+            code: `cast find-block 1704067200 ${RPC}`,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "chain",
+    icon: "🔗",
+    name: "السلسلة",
+    color: "#10b981",
+    commands: [
+      {
+        cmd: "cast chain",
+        short: "",
+        desc: "احصل على اسم السلسلة الحالية",
+        usage: `cast chain [OPTIONS]`,
+        examples: [{ label: "اسم السلسلة", code: `cast chain ${RPC}` }],
+      },
+      {
+        cmd: "cast chain-id",
+        short: "cid",
+        desc: "احصل على رقم chain ID",
+        usage: `cast chain-id [OPTIONS]`,
+        examples: [{ label: "chain ID", code: `cast chain-id ${RPC}` }],
+      },
+      {
+        cmd: "cast gas-price",
+        short: "g",
+        desc: "احصل على سعر الغاز الحالي",
+        usage: `cast gas-price [OPTIONS]`,
+        examples: [{ label: "سعر الغاز بالـ wei", code: `cast gas-price ${RPC}` }],
+      },
+      {
+        cmd: "cast client",
+        short: "cl",
+        desc: "احصل على إصدار عميل الـ node",
+        usage: `cast client [OPTIONS]`,
+        examples: [{ label: "إصدار العميل", code: `cast client ${RPC}` }],
+      },
+    ],
+  },
+  {
+    id: "abi",
+    icon: "⚙️",
+    name: "ABI والتشفير",
+    color: "#f97316",
+    commands: [
+      {
+        cmd: "cast abi-encode",
+        short: "ae",
+        desc: "شفّر مدخلات دالة بصيغة ABI",
+        usage: `cast abi-encode "<FUNC(TYPES)>" <ARGS>`,
+        examples: [
+          {
+            label: "تشفير عنوان ورقم",
+            code: `cast abi-encode "transfer(address,uint256)" ${VITALIK} 1000`,
+          },
+        ],
+      },
+      {
+        cmd: "cast decode-calldata",
+        short: "cdd",
+        desc: "فكّ تشفير calldata إلى مدخلات مقروءة",
+        usage: `cast decode-calldata "<FUNC(TYPES)>" <DATA>`,
+        examples: [
+          {
+            label: "فك تشفير calldata",
+            code: `cast decode-calldata "transfer(address,uint256)" 0xa9059cbb000000000000000000000000d8da6bf26964af9d7eed9e03e53415d37aa960450000000000000000000000000000000000000000000000000de0b6b3a7640000`,
+          },
+        ],
+      },
+      {
+        cmd: "cast calldata",
+        short: "cd",
+        desc: "شفّر دالة مع معطياتها بصيغة ABI كاملة",
+        usage: `cast calldata "<FUNC(TYPES)>" <ARGS>`,
+        examples: [
+          {
+            label: "توليد calldata لـ transfer",
+            code: `cast calldata "transfer(address,uint256)" ${VITALIK} 1000000000000000000`,
+          },
+        ],
+      },
+      {
+        cmd: "cast sig",
+        short: "si",
+        desc: "احصل على selector (أول 4 bytes) لدالة",
+        usage: `cast sig "<FUNC(TYPES)>"`,
+        examples: [
+          {
+            label: "selector دالة transfer",
+            code: `cast sig "transfer(address,uint256)"`,
+          },
+          {
+            label: "selector دالة balanceOf",
+            code: `cast sig "balanceOf(address)"`,
+          },
+        ],
+      },
+      {
+        cmd: "cast 4byte",
+        short: "4b",
+        desc: "ابحث عن توقيع الدالة من الـ selector",
+        usage: `cast 4byte <SELECTOR>`,
+        examples: [
+          {
+            label: "من selector إلى اسم الدالة",
+            code: `cast 4byte 0xa9059cbb`,
+          },
+        ],
+      },
+      {
+        cmd: "cast pretty-calldata",
+        short: "pc",
+        desc: "اعرض calldata بشكل مقروء",
+        usage: `cast pretty-calldata <DATA>`,
+        examples: [
+          {
+            label: "عرض calldata مُنسّق",
+            code: `cast pretty-calldata 0xa9059cbb000000000000000000000000d8da6bf26964af9d7eed9e03e53415d37aa960450000000000000000000000000000000000000000000000000de0b6b3a7640000`,
+          },
+        ],
+      },
+      {
+        cmd: "cast keccak",
+        short: "k",
+        desc: "شفّر بيانات باستخدام Keccak-256",
+        usage: `cast keccak <DATA>`,
+        examples: [
+          {
+            label: "hash نص",
+            code: `cast keccak "hello world"`,
+          },
+          {
+            label: "hash توقيع دالة",
+            code: `cast keccak "transfer(address,uint256)"`,
+          },
+        ],
+      },
+      {
+        cmd: "cast interface",
+        short: "i",
+        desc: "ولّد واجهة Solidity من عقد منشور",
+        usage: `cast interface <ADDRESS> [OPTIONS]`,
+        examples: [
+          {
+            label: "واجهة WETH",
+            code: `cast interface ${WETH} ${RPC}`,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "conversion",
+    icon: "🔄",
+    name: "التحويلات",
+    color: "#f59e0b",
+    commands: [
+      {
+        cmd: "cast to-wei",
+        short: "tw",
+        desc: "حوّل ETH إلى wei",
+        usage: `cast to-wei <AMOUNT> [UNIT]`,
+        examples: [
+          { label: "1 ETH إلى wei", code: `cast to-wei 1 ether` },
+          { label: "1.5 gwei إلى wei", code: `cast to-wei 1.5 gwei` },
+        ],
+      },
+      {
+        cmd: "cast from-wei",
+        short: "fw",
+        desc: "حوّل wei إلى ETH",
+        usage: `cast from-wei <WEI> [UNIT]`,
+        examples: [
+          { label: "من wei إلى ether", code: `cast from-wei 1000000000000000000 ether` },
+          { label: "من wei إلى gwei", code: `cast from-wei 1000000000 gwei` },
+        ],
+      },
+      {
+        cmd: "cast to-hex",
+        short: "th",
+        desc: "حوّل رقمًا عشريًا إلى hex",
+        usage: `cast to-hex <NUM>`,
+        examples: [
+          { label: "255 إلى hex", code: `cast to-hex 255` },
+          { label: "1000 إلى hex", code: `cast to-hex 1000` },
+        ],
+      },
+      {
+        cmd: "cast to-dec",
+        short: "td",
+        desc: "حوّل hex إلى عشري",
+        usage: `cast to-dec <HEX>`,
+        examples: [
+          { label: "0xff إلى عشري", code: `cast to-dec 0xff` },
+          { label: "0x3e8 إلى عشري", code: `cast to-dec 0x3e8` },
+        ],
+      },
+      {
+        cmd: "cast from-utf8",
+        short: "fu",
+        desc: "حوّل نص UTF8 إلى hex",
+        usage: `cast from-utf8 <TEXT>`,
+        examples: [
+          { label: "نص إلى hex", code: `cast from-utf8 "hello"` },
+        ],
+      },
+      {
+        cmd: "cast to-ascii",
+        short: "tas",
+        desc: "حوّل hex إلى نص ASCII",
+        usage: `cast to-ascii <HEX>`,
+        examples: [
+          { label: "hex إلى نص", code: `cast to-ascii 0x68656c6c6f` },
+        ],
+      },
+      {
+        cmd: "cast to-unit",
+        short: "tun",
+        desc: "حوّل مقدار ETH بين الوحدات",
+        usage: `cast to-unit <AMOUNT> <UNIT>`,
+        examples: [
+          { label: "1 ether إلى gwei", code: `cast to-unit 1ether gwei` },
+          { label: "1000 gwei إلى ether", code: `cast to-unit 1000gwei ether` },
+        ],
+      },
+      {
+        cmd: "cast to-bytes32",
+        short: "tb",
+        desc: "أضف padding يميني لـ hex حتى 32 بايت",
+        usage: `cast to-bytes32 <HEX>`,
+        examples: [
+          { label: "تحويل نص إلى bytes32", code: `cast to-bytes32 $(cast from-utf8 "hello")` },
+        ],
+      },
+      {
+        cmd: "cast to-check-sum-address",
+        short: "ta",
+        desc: "حوّل عنوانًا إلى صيغة checksum (EIP-55)",
+        usage: `cast to-check-sum-address <ADDRESS>`,
+        examples: [
+          { label: "تحويل عنوان lowercase", code: `cast to-check-sum-address 0xd8da6bf26964af9d7eed9e03e53415d37aa96045` },
+        ],
+      },
+    ],
+  },
+  {
+    id: "ens",
+    icon: "🌐",
+    name: "ENS",
+    color: "#06b6d4",
+    commands: [
+      {
+        cmd: "cast resolve-name",
+        short: "rn",
+        desc: "حوّل اسم ENS إلى عنوان",
+        usage: `cast resolve-name <NAME> [OPTIONS]`,
+        examples: [
+          { label: "vitalik.eth → عنوان", code: `cast resolve-name vitalik.eth ${RPC}` },
+        ],
+      },
+      {
+        cmd: "cast lookup-address",
+        short: "la",
+        desc: "حوّل عنوانًا إلى اسم ENS",
+        usage: `cast lookup-address <ADDRESS> [OPTIONS]`,
+        examples: [
+          { label: "عنوان → اسم ENS", code: `cast lookup-address ${VITALIK} ${RPC}` },
+        ],
+      },
+      {
+        cmd: "cast namehash",
+        short: "nh",
+        desc: "احسب ENS namehash لاسم نطاق",
+        usage: `cast namehash <NAME>`,
+        examples: [
+          { label: "namehash لـ vitalik.eth", code: `cast namehash vitalik.eth` },
+        ],
+      },
+    ],
+  },
+  {
+    id: "etherscan",
+    icon: "🔍",
+    name: "Etherscan",
+    color: "#64748b",
+    commands: [
+      {
+        cmd: "cast source",
+        short: "src",
+        desc: "احصل على الكود المصدري لعقد من block explorer",
+        usage: `cast source <ADDRESS> [OPTIONS]`,
+        examples: [
+          { label: "كود WETH من Etherscan", code: `cast source ${WETH} --etherscan-api-key $API_KEY ${RPC}` },
+          { label: "حفظ الكود في مجلد", code: `cast source ${WETH} -d ./weth-src --etherscan-api-key $API_KEY` },
+        ],
+      },
+      {
+        cmd: "cast creation-code",
+        short: "cc",
+        desc: "نزّل creation code للعقد",
+        usage: `cast creation-code <ADDRESS> [OPTIONS]`,
+        examples: [
+          { label: "creation code لـ WETH", code: `cast creation-code ${WETH} ${RPC}` },
+        ],
+      },
+      {
+        cmd: "cast constructor-args",
+        short: "cra",
+        desc: "اعرض معطيات constructor المستخدمة عند النشر",
+        usage: `cast constructor-args <ADDRESS> [OPTIONS]`,
+        examples: [
+          { label: "معطيات constructor", code: `cast constructor-args ${WETH} ${RPC}` },
+        ],
+      },
+    ],
+  },
+  {
+    id: "utility",
+    icon: "🛠️",
+    name: "أدوات متنوعة",
+    color: "#ec4899",
+    commands: [
+      {
+        cmd: "cast compute-address",
+        short: "ca",
+        desc: "احسب عنوان العقد من deployer ونونس",
+        usage: `cast compute-address <DEPLOYER> --nonce <N>`,
+        examples: [
+          { label: "عنوان العقد التالي", code: `cast compute-address ${VITALIK} --nonce 100` },
+        ],
+      },
+      {
+        cmd: "cast create2",
+        short: "c2",
+        desc: "احسب عنوان عقد CREATE2 حتمي",
+        usage: `cast create2 --salt <SALT> --init-code-hash <HASH>`,
+        examples: [
+          { label: "عنوان CREATE2",code: `cast create2 --salt 0x0000000000000000000000000000000000000000000000000000000000000001 --init-code-hash 0xabc...` },
+        ],
+      },
+      {
+        cmd: "cast disassemble",
+        short: "da",
+        desc: "حوّل bytecode إلى تعليمات EVM مقروءة",
+        usage: `cast disassemble <BYTECODE>`,
+        examples: [
+          { label: "تفكيك bytecode بسيط", code: `cast disassemble 0x6001600201` },
+        ],
+      },
+      {
+        cmd: "cast rpc",
+        short: "rp",
+        desc: "أرسل طلب JSON-RPC مباشر",
+        usage: `cast rpc <METHOD> [PARAMS] [OPTIONS]`,
+        examples: [
+          { label: "eth_blockNumber", code: `cast rpc eth_blockNumber ${RPC}` },
+          { label: "eth_getBalance", code: `cast rpc eth_getBalance "${VITALIK}" "latest" ${RPC}` },
+        ],
+      },
+      {
+        cmd: "cast address-zero",
+        short: "az",
+        desc: "اطبع العنوان الصفري",
+        usage: `cast address-zero`,
+        examples: [
+          { label: "العنوان الصفري", code: `cast address-zero` },
+        ],
+      },
+      {
+        cmd: "cast max-uint",
+        short: "maxu",
+        desc: "اطبع الحد الأقصى لنوع uint",
+        usage: `cast max-uint [TYPE]`,
+        examples: [
+          { label: "أكبر قيمة uint256", code: `cast max-uint uint256` },
+          { label: "أكبر قيمة uint128", code: `cast max-uint uint128` },
+        ],
+      },
+      {
+        cmd: "cast hash-message",
+        short: "hm",
+        desc: "شفّر رسالة وفق EIP-191",
+        usage: `cast hash-message <MESSAGE>`,
+        examples: [
+          { label: "hash رسالة", code: `cast hash-message "hello world"` },
+        ],
+      },
+    ],
+  },
+  {
+    id: "wallet",
+    icon: "💰",
+    name: "المحافظ",
+    color: "#a855f7",
+    commands: [
+      {
+        cmd: "cast wallet new",
+        short: "w",
+        desc: "أنشئ محفظة جديدة عشوائية",
+        usage: `cast wallet new [PATH]`,
+        examples: [
+          { label: "محفظة جديدة", code: `cast wallet new` },
+          { label: "حفظها في مجلد", code: `cast wallet new ./my-keystore` },
+        ],
+      },
+      {
+        cmd: "cast wallet address",
+        short: "",
+        desc: "احصل على العنوان من مفتاح خاص",
+        usage: `cast wallet address --private-key <KEY>`,
+        examples: [
+          { label: "عنوان من مفتاح خاص", code: `cast wallet address --private-key $PK` },
+        ],
+      },
+      {
+        cmd: "cast wallet sign",
+        short: "",
+        desc: "وقّع رسالة بمحفظة",
+        usage: `cast wallet sign <MESSAGE> [OPTIONS]`,
+        examples: [
+          { label: "توقيع رسالة", code: `cast wallet sign "hello" --private-key $PK` },
+        ],
+      },
+      {
+        cmd: "cast wallet verify",
+        short: "",
+        desc: "تحقق من صحة توقيع رسالة",
+        usage: `cast wallet verify --address <ADDR> <MESSAGE> <SIG>`,
+        examples: [
+          { label: "التحقق من توقيع", code: `cast wallet verify --address ${VITALIK} "hello" 0xSignature...` },
+        ],
+      },
+      {
+        cmd: "cast wallet import",
+        short: "",
+        desc: "استورد مفتاحًا خاصًا إلى Keystore محمي",
+        usage: `cast wallet import <NAME> --private-key <KEY>`,
+        examples: [
+          { label: "استيراد مفتاح بكلمة مرور", code: `cast wallet import myWallet --private-key $PK` },
+        ],
+      },
+    ],
+  },
+];
+
+export default function CastReference() {
+  const [active, setActive] = useState("tx");
+  const [search, setSearch] = useState("");
+  const [copied, setCopied] = useState(null);
+  const [openCmds, setOpenCmds] = useState({});
+
+  const handleCopy = (text, id) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopied(id);
+    setTimeout(() => setCopied(null), 1800);
+  };
+
+  const toggleCmd = (id) => setOpenCmds((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  const allCommands = categories.flatMap((cat) =>
+    cat.commands.map((cmd) => ({ ...cmd, catName: cat.name, catColor: cat.color, catIcon: cat.icon, catId: cat.id }))
+  );
+
+  const filtered = search.trim()
+    ? allCommands.filter(
+        (c) =>
+          c.cmd.includes(search.toLowerCase()) ||
+          c.desc.includes(search) ||
+          c.short.includes(search.toLowerCase())
+      )
+    : null;
+
+  const currentCat = categories.find((c) => c.id === active);
+  const displayCommands = filtered ?? (currentCat?.commands.map((c) => ({ ...c, catColor: currentCat.color })) ?? []);
+
+  return (
+    <div dir="rtl" style={{ fontFamily: "'IBM Plex Sans Arabic','Tajawal',sans-serif", background: "#090c10", minHeight: "100vh", color: "#e6edf3", display: "flex", flexDirection: "column" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+        * { box-sizing: border-box; margin: 0; }
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: #0d1117; }
+        ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+        .cat-btn { transition: all 0.18s; cursor: pointer; border: none; width: 100%; text-align: right; display: flex; align-items: center; gap: 8px; padding: 9px 16px; font-family: inherit; font-size: 13px; }
+        .cat-btn:hover { filter: brightness(1.2); }
+        .cmd-card { border: 1px solid #21262d; border-radius: 10px; overflow: hidden; margin-bottom: 14px; transition: border-color 0.2s; }
+        .cmd-card:hover { border-color: #444c56; }
+        .cmd-header { display: flex; align-items: center; gap: 12px; padding: 14px 18px; cursor: pointer; user-select: none; }
+        .cmd-header:hover { background: #161b22; }
+        .example-block { background: #0d1117; border: 1px solid #21262d; border-radius: 8px; overflow: hidden; margin-top: 10px; }
+        .copy-btn { cursor: pointer; background: #21262d; border: none; color: #7d8590; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-family: inherit; transition: all 0.15s; }
+        .copy-btn:hover { background: #30363d; color: #e6edf3; }
+        input:focus { outline: none; border-color: #388bfd !important; }
+      `}</style>
+
+      {/* Header */}
+      <div style={{ background: "linear-gradient(160deg,#0d1117 0%,#161b22 100%)", borderBottom: "1px solid #21262d", padding: "20px 28px" }}>
+        <div style={{ maxWidth: 1100, margin: "0 auto" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 14 }}>
+            <div style={{ background: "linear-gradient(135deg,#f97316,#ef4444)", borderRadius: 12, width: 46, height: 46, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>⚒️</div>
+            <div>
+              <h1 style={{ fontSize: 22, fontWeight: 700, color: "#e6edf3" }}>
+                مرجع <code style={{ fontFamily: "'JetBrains Mono',monospace", color: "#f97316", background: "#f9731618", padding: "2px 8px", borderRadius: 6 }}>cast</code> — مع أمثلة عملية
+              </h1>
+              <p style={{ color: "#7d8590", fontSize: 13, marginTop: 3 }}>Foundry · السكين السويسري لـ Ethereum · المصدر: getfoundry.sh</p>
+            </div>
+          </div>
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="🔎  ابحث عن أمر بالاسم أو الوصف..."
+            style={{ width: "100%", maxWidth: 480, background: "#161b22", border: "1px solid #30363d", borderRadius: 8, padding: "9px 14px", color: "#e6edf3", fontSize: 14, fontFamily: "inherit" }}
+          />
+        </div>
+      </div>
+
+      <div style={{ display: "flex", flex: 1, maxWidth: 1100, margin: "0 auto", width: "100%" }}>
+        {/* Sidebar */}
+        {!search && (
+          <div style={{ width: 190, flexShrink: 0, borderLeft: "1px solid #21262d", paddingTop: 16 }}>
+            {categories.map((cat) => (
+              <button key={cat.id} className="cat-btn"
+                onClick={() => setActive(cat.id)}
+                style={{ background: active === cat.id ? `${cat.color}18` : "transparent", color: active === cat.id ? cat.color : "#7d8590", fontWeight: active === cat.id ? 600 : 400, borderRight: active === cat.id ? `3px solid ${cat.color}` : "3px solid transparent" }}>
+                <span>{cat.icon}</span>
+                <span style={{ flex: 1 }}>{cat.name}</span>
+                <span style={{ background: "#21262d", borderRadius: 10, padding: "1px 6px", fontSize: 11, color: "#7d8590" }}>{cat.commands.length}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Content */}
+        <div style={{ flex: 1, padding: "24px 28px", overflowY: "auto" }}>
+          {search && (
+            <p style={{ color: "#7d8590", fontSize: 13, marginBottom: 18 }}>
+              نتائج: <strong style={{ color: "#e6edf3" }}>{displayCommands.length}</strong> أمر
+            </p>
+          )}
+          {displayCommands.length === 0 && (
+            <div style={{ textAlign: "center", color: "#7d8590", marginTop: 60, fontSize: 16 }}>لا توجد نتائج 😕</div>
+          )}
+          {displayCommands.map((cmd, i) => {
+            const cardId = `${cmd.catId || active}-${i}`;
+            const isOpen = !!openCmds[cardId];
+            return (
+              <div key={cardId} className="cmd-card">
+                {/* Header */}
+                <div className="cmd-header" onClick={() => toggleCmd(cardId)}
+                  style={{ background: isOpen ? "#161b22" : "#0d1117" }}>
+                  <span style={{ fontSize: 18 }}>{cmd.catIcon || currentCat?.icon}</span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <code style={{ fontFamily: "'JetBrains Mono',monospace", color: cmd.catColor || currentCat?.color, fontSize: 14, fontWeight: 700 }}>
+                        {cmd.cmd}
+                      </code>
+                      {cmd.short && (
+                        <span style={{ background: "#21262d", color: "#7d8590", borderRadius: 4, padding: "1px 7px", fontSize: 11, fontFamily: "JetBrains Mono,monospace" }}>
+                          alias: {cmd.short}
+                        </span>
+                      )}
+                      {cmd.catName && search && (
+                        <span style={{ background: `${cmd.catColor}18`, color: cmd.catColor, borderRadius: 10, padding: "1px 8px", fontSize: 11 }}>
+                          {cmd.catIcon} {cmd.catName}
+                        </span>
+                      )}
+                    </div>
+                    <p style={{ color: "#8b949e", fontSize: 13, marginTop: 3 }}>{cmd.desc}</p>
+                  </div>
+                  <span style={{ color: "#444c56", fontSize: 18, transform: isOpen ? "rotate(90deg)" : "none", transition: "transform 0.2s" }}>›</span>
+                </div>
+
+                {/* Details */}
+                {isOpen && (
+                  <div style={{ padding: "16px 20px", borderTop: "1px solid #21262d", background: "#0a0d12" }}>
+                    {/* Usage */}
+                    <div style={{ marginBottom: 16 }}>
+                      <p style={{ color: "#7d8590", fontSize: 12, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>الاستخدام</p>
+                      <div style={{ background: "#161b22", borderRadius: 8, padding: "10px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                        <code style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 12.5, color: "#79c0ff", wordBreak: "break-all" }}>{cmd.usage}</code>
+                        <button className="copy-btn" onClick={() => handleCopy(cmd.usage, `u-${cardId}`)}>
+                          {copied === `u-${cardId}` ? "✓" : "نسخ"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Examples */}
+                    <p style={{ color: "#7d8590", fontSize: 12, marginBottom: 8, textTransform: "uppercase", letterSpacing: 1 }}>أمثلة عملية</p>
+                    {cmd.examples.map((ex, j) => (
+                      <div key={j} className="example-block" style={{ marginBottom: j < cmd.examples.length - 1 ? 10 : 0 }}>
+                        <div style={{ background: "#161b22", padding: "7px 14px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                          <span style={{ color: "#7d8590", fontSize: 12 }}># {ex.label}</span>
+                          <button className="copy-btn" onClick={() => handleCopy(ex.code, `e-${cardId}-${j}`)}>
+                            {copied === `e-${cardId}-${j}` ? "✓ تم النسخ" : "📋 نسخ"}
+                          </button>
+                        </div>
+                        <pre style={{ margin: 0, padding: "12px 14px", fontFamily: "'JetBrains Mono',monospace", fontSize: 12.5, color: "#e6edf3", overflowX: "auto", whiteSpace: "pre-wrap", wordBreak: "break-all", lineHeight: 1.7 }}>
+                          <span style={{ color: "#79c0ff" }}>$</span> {ex.code}
+                        </pre>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div style={{ background: "#0d1117", borderTop: "1px solid #21262d", padding: "10px 28px", textAlign: "center", color: "#7d8590", fontSize: 12 }}>
+        المصدر: <a href="https://www.getfoundry.sh/reference/cast/cast" style={{ color: "#58a6ff", textDecoration: "none" }} target="_blank">getfoundry.sh/reference/cast/cast</a>
+      </div>
+    </div>
+  );
+}
