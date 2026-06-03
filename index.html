@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CLIK LIVE - المنصة المتكاملة</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
+    <style>
+        body { background: #000; color: #fff; font-family: 'Cairo', sans-serif; overflow: hidden; position: fixed; width: 100%; height: 100%; }
+        video { object-fit: cover; width: 100%; height: 100%; position: fixed; z-index: 1; filter: saturate(1.2) contrast(1.1); }
+        .ui-overlay { position: relative; z-index: 20; height: 100vh; display: flex; flex-direction: column; background: linear-gradient(to top, rgba(0,0,0,0.8) 0%, transparent 40%, rgba(0,0,0,0.4) 100%); }
+        .glass { background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(15px); border: 1px solid rgba(255,255,255,0.2); border-radius: 20px; }
+        .heart-float { position: absolute; pointer-events: none; z-index: 100; animation: floatUp 2s ease-out forwards; }
+        @keyframes floatUp { 0% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(-600px) rotate(45deg) scale(2); opacity: 0; } }
+        .neon-border { border: 2px solid #00f3ff; box-shadow: 0 0 15px #00f3ff; }
+        #chat-area::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body onclick="createHeart(event)">
+
+    <video id="stream" autoplay playsinline muted></video>
+
+    <div class="ui-overlay p-4">
+        <div class="flex justify-between items-center">
+            <div class="glass p-1 pr-4 flex items-center gap-3">
+                <div class="w-12 h-12 rounded-full border-2 border-cyan-400 p-0.5">
+                    <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Admin" class="rounded-full">
+                </div>
+                <div>
+                    <h2 class="text-xs font-black tracking-widest uppercase">الرصيد المربح</h2>
+                    <p id="money" class="text-xl font-mono text-green-400 font-bold">$0.00</p>
+                </div>
+            </div>
+            
+            <div class="flex flex-col items-end gap-2">
+                <div class="bg-red-600 px-4 py-1 rounded-full text-xs font-bold animate-pulse shadow-lg shadow-red-500/50">LIVE</div>
+                <div class="glass px-3 py-1 text-xs">👥 <span id="count">5,820</span></div>
+            </div>
+        </div>
+
+        <div id="heart-container" class="flex-1 relative"></div>
+
+        <div class="space-y-4 pb-8">
+            <div id="chat-area" class="h-48 overflow-y-auto space-y-2 text-sm text-shadow-lg">
+                <div class="text-cyan-400 font-bold">📢 مرحباً بك في الجيل الجديد من البث المباشر!</div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <div class="flex-1 glass rounded-full px-5 py-3 flex items-center">
+                    <input type="text" placeholder="تفاعل مع الجمهور..." class="bg-transparent border-none outline-none w-full text-sm">
+                </div>
+                
+                <div class="flex gap-2">
+                    <button onclick="sendGift('💎', 50)" class="w-14 h-14 glass rounded-full flex items-center justify-center text-2xl active:scale-90 transition shadow-lg border-blue-400 border">💎</button>
+                    <button onclick="showGifts()" class="w-14 h-14 bg-gradient-to-tr from-purple-600 to-pink-500 rounded-full flex items-center justify-center text-2xl shadow-xl animate__animated animate__pulse animate__infinite">🎁</button>
+                </div>
+            </div>
+
+            <button id="start-btn" onclick="powerOn()" class="w-full py-5 neon-border bg-black/60 text-cyan-400 font-black rounded-2xl tracking-[5px] uppercase transition-all hover:bg-cyan-400 hover:text-black">
+                تشغيل النظام والبدء بالربح
+            </button>
+        </div>
+    </div>
+
+    <div id="shop" class="fixed inset-0 z-[200] bg-black/90 hidden flex-col justify-end transition-all">
+        <div class="glass m-4 p-6 grid grid-cols-3 gap-6 rounded-3xl border-t-4 border-cyan-500">
+            <button onclick="sendGift('🦁', 500)" class="flex flex-col items-center"> <span class="text-5xl">🦁</span> <p class="text-xs mt-2">$500</p> </button>
+            <button onclick="sendGift('🚀', 150)" class="flex flex-col items-center"> <span class="text-5xl">🚀</span> <p class="text-xs mt-2">$150</p> </button>
+            <button onclick="sendGift('🔥', 10)" class="flex flex-col items-center"> <span class="text-5xl">🔥</span> <p class="text-xs mt-2">$10</p> </button>
+            <button onclick="closeShop()" class="col-span-3 py-3 bg-red-500/20 text-red-500 rounded-xl font-bold">إغلاق المتجر</button>
+        </div>
+    </div>
+
+    <audio id="sfx-coin" src="https://assets.mixkit.co/active_storage/sfx/2017/2017-preview.mp3"></audio>
+    <audio id="sfx-lion" src="https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3"></audio>
+    <audio id="sfx-launch" src="https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3"></audio>
+
+    <script>
+        let balance = 0;
+        const chat = document.getElementById('chat-area');
+
+        async function powerOn() {
+            try {
+                const s = await navigator.mediaDevices.getUserMedia({video: {facingMode: "user"}, audio: true});
+                document.getElementById('stream').srcObject = s;
+                document.getElementById('start-btn').style.display = 'none';
+                startBot();
+            } catch(e) { alert("يجب تفعيل الكاميرا للمتابعة"); }
+        }
+
+        function createHeart(e) {
+            const h = document.createElement('div');
+            h.className = 'heart-float text-3xl';
+            h.innerHTML = ['❤️', '✨', '🔥', '💙'][Math.floor(Math.random()*4)];
+            h.style.left = (e.clientX || window.innerWidth * 0.8) + 'px';
+            h.style.top = (e.clientY || window.innerHeight * 0.8) + 'px';
+            document.getElementById('heart-container').appendChild(h);
+            setTimeout(() => h.remove(), 2000);
+        }
+
+        function sendGift(emoji, price) {
+            balance += price;
+            document.getElementById('money').innerText = `$${balance.toFixed(2)}`;
+            
+            if(price >= 500) document.getElementById('sfx-lion').play();
+            else if(price >= 150) document.getElementById('sfx-launch').play();
+            else document.getElementById('sfx-coin').play();
+
+            addMsg("مُرسل", `أرسل ${emoji} بقيمة $${price}!`, "text-yellow-400 font-bold");
+            for(let i=0; i<15; i++) setTimeout(() => createHeart({}), i * 100);
+            closeShop();
+        }
+
+        function addMsg(user, text, color = "text-white") {
+            const d = document.createElement('div');
+            d.innerHTML = `<span class="opacity-60 font-bold text-xs">${user}:</span> <span class="${color}">${text}</span>`;
+            chat.appendChild(d);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        function startBot() {
+            const n = ["حمزة", "ياسين", "نورة", "ليان", "عبود"];
+            const m = ["كفو والله!", "أفضل محتوى بالشرق الأوسط", "استمر يا بطل", "الأسد جاي بالطريق..", "💎💎💎💎"];
+            setInterval(() => {
+                addMsg(n[Math.floor(Math.random()*5)], m[Math.floor(Math.random()*5)]);
+            }, 2500);
+        }
+
+        function showGifts() { document.getElementById('shop').style.display = 'flex'; }
+        function closeShop() { document.getElementById('shop').style.display = 'none'; }
+    </script>
+</body>
+</html>
+## هيكل المشروع أولاً 📁
+
+```
+LiveGift/
+├── index.html
+├── app.js
+├── firebase.js
+├── stream.js
+└── style.css
+```
+
+---
+
+## 1️⃣ ملف `index.html`
+
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LiveGift Pro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- NAVBAR -->
+    <nav class="navbar">
+        <h1 class="logo">🎁 LiveGift</h1>
+        <div class="nav-btns">
+            <button onclick="login()" class="btn-outline">تسجيل الدخول</button>
+            <button onclick="register()" class="btn-primary">إنشاء حساب</button>
+        </div>
+    </nav>
+
+    <!-- HERO -->
+    <section class="hero">
+        <h2>شارك لحظاتك واربح</h2>
+        <p>ابدأ البث الآن واحصل على 85% من الهدايا</p>
+        <button onclick="startStream()" class="btn-primary big">🔴 ابدأ البث الآن</button>
+        <button onclick="watchStream()" class="btn-outline big">👁️ شاهد البث</button>
+    </section>
+
+    <!-- STATS -->
+    <section class="stats">
+        <div class="stat-card">
+            <h3>+$50K</h3>
+            <p>أرباح المذيعين</p>
+        </div>
+        <div class="stat-card">
+            <h3>+15K</h3>
+            <p>مذيع نشط</p>
+        </div>
+        <div class="stat-card">
+            <h3>2,847</h3>
+            <p>مشاهد الآن</p>
+        </div>
+    </section>
+
+    <!-- STREAM AREA -->
+    <section class="stream-area" id="streamArea" style="display:none">
+        <div id="localVideo"></div>
+        <div id="remoteVideo"></div>
+        <div class="stream-controls">
+            <button onclick="endStream()" class="btn-danger">إنهاء البث</button>
+        </div>
+    </section>
+
+    <script src="firebase.js"></script>
+    <script src="stream.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
+```
+
+---
+
+## 2️⃣ ملف `style.css`
+
+```css
+:root {
+    --primary: #7c3aed;
+    --secondary: #ec4899;
+    --bg: #0a0a0f;
+    --card: #13131a;
+    --text: #ffffff;
+}
+* { margin:0; padding:0; box-sizing:border-box; font-family:'Tajawal',sans-serif; }
+body { background:var(--bg); color:var(--text); }
+
+.navbar {
+    display:flex; justify-content:space-between;
+    align-items:center; padding:15px 20px;
+    background:rgba(10,10,15,0.95);
+    position:fixed; width:100%; top:0; z-index:1000;
+    border-bottom:1px solid var(--primary);
+}
+.logo { background:linear-gradient(135deg,var(--primary),var(--secondary)); 
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+
+.hero {
+    min-height:100vh; display:flex; flex-direction:column;
+    justify-content:center; align-items:center; text-align:center;
+    padding:100px 20px;
+    background:radial-gradient(ellipse at center, #1a0533 0%, var(--bg) 70%);
+}
+.hero h2 { font-size:3rem; margin-bottom:15px; }
+.hero p { font-size:1.2rem; color:#aaa; margin-bottom:30px; }
+
+.stats {
+    display:flex; justify-content:center;
+    gap:20px; padding:40px 20px; flex-wrap:wrap;
+}
+.stat-card {
+    background:var(--card); border-radius:15px;
+    padding:30px 50px; text-align:center;
+    border:1px solid var(--primary);
+}
+.stat-card h3 { font-size:2rem; color:var(--secondary); }
+
+.btn-primary {
+    background:linear-gradient(135deg,var(--primary),var(--secondary));
+    color:#fff; border:none; padding:12px 25px;
+    border-radius:25px; cursor:pointer; font-family:'Tajawal',sans-serif;
+}
+.btn-outline {
+    background:transparent; color:#fff;
+    border:1px solid var(--primary); padding:12px 25px;
+    border-radius:25px; cursor:pointer; font-family:'Tajawal',sans-serif;
+}
+.btn-danger {
+    background:#dc2626; color:#fff; border:none;
+    padding:12px 25px; border-radius:25px; cursor:pointer;
+}
+.big { font-size:1.1rem; padding:15px 35px; margin:10px; }
+
+.stream-area {
+    padding:20px; display:flex;
+    flex-direction:column; align-items:center;
+}
+```
+
+---
+
+## 3️⃣ ملف `firebase.js`
+
+```javascript
+// 1. اذهب إلى firebase.google.com
+// 2. أنشئ مشروع جديد
+// 3. انسخ الإعدادات هنا
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+const firebaseConfig = {
+    apiKey: "ضع-مفتاحك-هنا",
+    authDomain: "مشروعك.firebaseapp.com",
+    projectId: "مشروعك",
+    storageBucket: "مشروعك.appspot.com",
+    messagingSenderId: "رقمك",
+    appId: "معرفك"
+};
+
+const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+```
+
+---
+
+## 4️⃣ ملف `stream.js` (100ms)
+
+```javascript
+import { HMSReactiveStore } from "https://cdn.skypack.dev/@100mslive/hms-video-store";
+
+const hms = new HMSReactiveStore();
+const hmsStore = hms.getStore();
+const hmsActions = hms.getActions();
+
+export async function startStream() {
+    document.getElementById('streamArea').style.display = 'flex';
+    
+    await hmsActions.join({
+        userName: "مذيع",
+        authToken: "ضع-توكن-100ms-هنا", // من لوحة 100ms
+        settings: { isAudioMuted: false, isVideoMuted: false }
+    });
+}
+
+export async function endStream() {
+    await hmsActions.leave();
+    document.getElementById('streamArea').style.display = 'none';
+}
+```
+
+---
+
+## 5️⃣ ملف `app.js`
+
+```
+
+---
+
+## الخطوات القادمة 🚀
+
+**الآن أنشئ حساب Firebase وأرسل لي إعداداته وسأملأ الفراغات بالضبط** ✅
